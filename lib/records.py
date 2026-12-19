@@ -98,7 +98,7 @@ def write_run(run, runs):
     opt = [("held reason", run.held_reason), ("passed sha", run.passed_sha), ("exported", run.exported),
            ("pull request", getattr(run, "pr_url", "")), ("public-repo scan", getattr(run, "scanned", "")),
            ("work clone archived", run.archive), ("waiting for approval", run.waiting), ("resumed", run.resumed and "yes"),
-           ("resumed after a stop at", run.recovered)]  # fmt: skip
+           ("resumed after a stop at", run.recovered), ("prepare log", getattr(run, "prepare_log", ""))]  # fmt: skip
     L = [
         f"# Run: {run.item}", "",
         f"- site: {run.site}", f"- item: {run.item}",
