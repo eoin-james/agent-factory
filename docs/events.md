@@ -45,7 +45,7 @@ A `held` event's `reason` is exactly one of these (the detail goes in `doing`). 
 | `unclear` | The item check had questions |
 | `sent-back-limit` | The checker still said SEND BACK after `send_backs` send-backs |
 | `needs-approval` | A red action waits for a person |
-| `stuck` | A git or merge problem stopped the run, or a session ended with an error the factory does not know |
+| `stuck` | A git or merge problem stopped the run, the prepare step failed (its log is named), or a session ended with an error the factory does not know |
 | `needs-review` | `roles.checker: person`: the diff waits for a person's verdict, `site-verdict <area> <item> pass` or `site-verdict <area> <item> send-back "<why>"`, then `site-run <area> <item>` |
 | `needs-person` | `roles.builder: person`: a person commits on branch `item-<item>` in their own clone `<area>/.factory/person/<item>`, then runs `site-run <area> <item>` |
 | `usage-limit` | A session hit the plan's usage limit; it runs again after the reset (`resume_after`) |
@@ -71,6 +71,7 @@ A stage name that is not in the table is refused.
 | 1 | `queued` | person | The item is taken from the inbox | `title` |
 | 2 | `checking-item` | builder | The item check starts (sent by `item-check`) | |
 | 3 | `checking-item` | builder | The item is clear, ready to build | `reason=passed` |
+| 3a | `building` | finisher | Only with `prepare:` in the site file (outside the wall; third-party wheels only, the repo's own packages built with a hash-pinned backend): "prepare: <command> in a fresh clone of main (outside the wall)", before the builder's first start in each run (a failure: `held`, reason `stuck`, `doing` names the log) | |
 | 4 | `building` | builder | The builder starts (attempt 1) | |
 | 5 | `building` | builder | The builder finishes | `minutes`, `tokens` |
 | 6 | `checking-work` | checker | The checker starts on the diff | |

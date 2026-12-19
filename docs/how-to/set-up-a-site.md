@@ -60,13 +60,15 @@ factory-install --area ~/areas/test
 
 `site-new` writes the template `factory.md` into the area if it is missing. A plain folder gets it in the first commit. In a git area, edit it, commit it, then run `site-new <area>` again. Name the kinds of work, set levels and `settings:`. See [site recipe](../site-recipe.md). `recipe-check <area>` prints `OK` or one line per problem.
 
-`site-new` then prints the file and its sha256. Read it, then type the hash:
+Does the repo's own check need packages (`uv run --no-sync pytest`: inside the wall uv must not try to sync)? Sessions have no network, so add `prepare: uv sync --dev --frozen` to the front matter (only a frozen or locked `uv sync`; commit `uv.lock` and put `.venv/` in `.gitignore`). `site-run` runs it outside the wall for each new item clone of main, before the builder starts ([how it works](../how-it-works.md#prepare)). Third-party packages: wheels only, so an sdist-only dependency fails. Your own packages are built editable, offline, with the build backend pinned by hash in `uv.lock`: add it to a dependency group, e.g. `[dependency-groups] build = ["hatchling==1.27.0", "editables==0.5"]` and `[tool.uv] default-groups = ["build"]`, then `uv lock` (else prepare refuses). A failure holds the item `stuck`; its log is in `.factory/items/<item>/runs/`. With `prepare:` set, an item that changes `pyproject.toml`, `uv.lock` or the rest of the prepare set is a red merge: `site-approve <area> <item>` shows that diff first, then you type `site-approve <area> <item> --red <commit>`.
+
+`site-new` then prints the file, its `prepare:` command (or `prepare: none`) and its sha256. Read it, then type the hash:
 
 ```sh
 site-new ~/areas/test --approve-site-file <sha256>
 ```
 
-A wrong hash is refused, and `site-run` refuses until you approve. If you change `factory.md` later, items are held `site-file-changed`: run `site-approve <area> --site-file` (it shows the diff and the new sha256), read it, type `site-approve <area> --site-file <sha256>`, then `site-run <area> <item>`.
+A wrong hash is refused, and `site-run` refuses until you approve. If you change `factory.md` later, items are held `site-file-changed`: run `site-approve <area> --site-file` (it shows the diff, the `prepare:` command and the new sha256), read it, type `site-approve <area> --site-file <sha256>`, then `site-run <area> <item>`.
 
 ## 4. Log Claude in for this site
 

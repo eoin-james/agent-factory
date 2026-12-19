@@ -15,7 +15,7 @@ _spec = importlib.util.spec_from_file_location("ontology", Path(__file__).resolv
 ontology = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ontology)
 
-FRONT_KEYS = ("site", "version", "words", "approvals", "budget", "keeps_working", "settings", "scan_deny")
+FRONT_KEYS = ("site", "version", "words", "approvals", "budget", "keeps_working", "prepare", "settings", "scan_deny")
 DENY_WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._@+-]{1,79}")  # a scan_deny word or phrase (finish push-pr, lib/scan.py)
 MAX_DENY_WORDS = 200
 SETTING = re.compile(r"[a-z_]+(\.[a-z_-]+)?")  # send_backs, models.builder, stage_minutes.checking-item
@@ -86,6 +86,7 @@ class Recipe:
     stages: tuple = ()  # the area's own stages (## Stages), in file order: Stage
     every_kind: str = ""  # the Checks of '### Every kind': added to every kind's Checks
     scan_deny: tuple = ()  # front matter scan_deny: words the push-pr scan holds on (lib/scan.py), as written
+    prepare: tuple = ()  # the prepare command's argv (prepare_argv), or () for none: site-run runs it OUTSIDE the wall
 
 
 def _check_chars(text):
@@ -367,6 +368,48 @@ def _deny(lines):
     return tuple(out)
 
 
+# The prepare step (decision 2026-12-18-prepare-step): one frozen lock-file install, run by site-run outside the wall in
+# each fresh clone of the trusted main. Only `uv sync` with --frozen or --locked and the flags below: nothing that
+# updates the lock, adds a package, names an index, a file or another project, or runs a shell. Not npm or pip (uv only).
+PREPARE_FLAGS = ("--frozen", "--locked", "--dev", "--no-dev", "--only-dev", "--all-extras", "--all-groups", "--no-default-groups",
+                 "--no-install-project", "--no-editable", "--inexact", "--exact", "--all-packages", "--compile-bytecode",
+                 "-q", "--quiet")  # fmt: skip
+PREPARE_VALUE_FLAGS = ("--extra", "--no-extra", "--group", "--no-group", "--only-group", "--package")  # each takes one name
+_PREPARE_TOKEN = re.compile(r"[A-Za-z0-9._=-]+")
+_PREPARE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+
+
+def prepare_argv(value):
+    """The argv of a `prepare:` value, or RecipeError saying why it is refused. The one rule: 'uv sync', --frozen or
+    --locked, every other word one of PREPARE_FLAGS or '<PREPARE_VALUE_FLAGS> <name>' ('=<name>' too). Plain words only
+    (letters, digits, . _ = -): no quote, $, ;, |, &, <, >, / or space inside a word, so nothing is a path or a shell."""
+    where = "prepare:"
+    if not isinstance(value, str) or not value.strip():
+        raise RecipeError(f"{where} must be one command on the same line, e.g. 'prepare: uv sync --frozen'")
+    words = value.split()
+    if bad := next((w for w in words if not _PREPARE_TOKEN.fullmatch(w)), None):
+        raise RecipeError(f"{where} {bad!r}: only plain words (letters, digits, . _ = -) are allowed: no shell, no paths")
+    if words[:2] != ["uv", "sync"]:
+        raise RecipeError(f"{where} {value.strip()!r}: only 'uv sync' with --frozen or --locked is allowed (a frozen lock-file install)")
+    if not {"--frozen", "--locked"} & set(words):
+        raise RecipeError(f"{where} add --frozen or --locked: the install must use the committed uv.lock as is, never update it")
+    i = 2
+    while i < len(words):
+        w = words[i]
+        flag, eq, name = w.partition("=")
+        if w in PREPARE_FLAGS:
+            i += 1
+            continue
+        if flag in PREPARE_VALUE_FLAGS:
+            name = name if eq else (words[i + 1] if i + 1 < len(words) else "")
+            if not _PREPARE_NAME.fullmatch(name):
+                raise RecipeError(f"{where} {flag} needs a name (letters, digits, . _ -)")
+            i += 1 if eq else 2
+            continue
+        raise RecipeError(f"{where} {w!r} is not allowed (allowed: {', '.join(PREPARE_FLAGS + PREPARE_VALUE_FLAGS)})")
+    return tuple(words)
+
+
 def _front(lines):
     """(front matter lines, body text). The first line must be '---'; the next '---' line closes it."""
     if not lines or lines[0].rstrip() != "---":
@@ -454,4 +497,5 @@ def load(text):
         stages=_stages(o, sections, raw_stages),
         every_kind=every_kind,
         scan_deny=tuple(scan_deny),
+        prepare=prepare_argv(fm["prepare"]) if "prepare" in fm else (),
     )

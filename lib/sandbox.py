@@ -4,7 +4,8 @@ have written (a work clone, a checkout of its commits). Loaded by path from bin/
 
 The profile starts from allow-default (a full deny-default profile breaks git's xcrun shim) and
 then takes away what matters:
-  network*                no network
+  network*                no network (network="tls", the prepare step only, lib/prepare.py: outbound TCP to port 443
+                          and the DNS socket; loopback and every other unix socket stay closed)
   mach-lookup, appleevent-send, lsopen
                           nothing can ask the system to act for it (open, osascript, launchctl,
                           Apple events). No mach service had to be allowed: sh, git, python3,
@@ -148,9 +149,16 @@ def python_prefix():
     return sorted(set(out))
 
 
-def profile(write, read, hidden):
+TLS_ONLY = (  # network="tls": the last matching rule wins, so loopback is denied after the port-443 allow
+    '(allow network-outbound (remote tcp "*:443"))', '(deny network-outbound (remote ip "localhost:*"))',
+    '(allow network-outbound (literal "/private/var/run/mDNSResponder"))',
+)  # fmt: skip
+
+
+def profile(write, read, hidden, network=False):
     """SBPL text. write/read: folders a command may write / read; hidden: folders it may not read
-    (read wins for the folders listed in it). Everything else outside READ_SYSTEM is unreadable."""
+    (read wins for the folders listed in it). Everything else outside READ_SYSTEM is unreadable. network="tls": only
+    outbound TCP to port 443 and DNS (the prepare step only); every other limit stays."""
     subs = lambda ps: " ".join(f"(subpath {_q(p)})" for p in ps)
     sysr = [p for p in READ_SYSTEM if os.path.exists(p)]
     lits = " ".join(f"(literal {_q(p)})" for p in LAUNCHERS)
@@ -161,7 +169,7 @@ def profile(write, read, hidden):
     ]
     return "\n".join([
         "(version 1)", "(allow default)",
-        "(deny network*)", "(deny mach-lookup)", "(deny appleevent-send)", "(deny lsopen)",
+        "(deny network*)", *(TLS_ONLY if network == "tls" else ()), "(deny mach-lookup)", "(deny appleevent-send)", "(deny lsopen)",
         "(deny signal)", "(allow signal (target same-sandbox))",
         f"(deny process-exec {lits})",
         "(deny file-write*)", f'(allow file-write* {subs(write)} (literal "/dev/null"))',
@@ -372,7 +380,7 @@ def sweep(seen, dirs, since=0.0, left=None):
     return killed, readable, unmarked
 
 
-def run(cmd, *, write, read, hidden, cwd, env, timeout=300, work=None, swept=None, left=None, on_start=None):
+def run(cmd, *, write, read, hidden, cwd, env, timeout=300, work=None, swept=None, left=None, on_start=None, network=False):
     """Run cmd (a list) in the sandbox with exactly env. Returns (exit code or None if it timed out,
     the last 64 KB of stdout+stderr as bytes). Everything it started is killed when it ends: its process
     group, then anything left over (see sweep), which is appended to the list swept if one is given;
@@ -383,7 +391,7 @@ def run(cmd, *, write, read, hidden, cwd, env, timeout=300, work=None, swept=Non
     work = Path(tempfile.mkdtemp(prefix="sbx-")) if own else Path(work)
     try:
         prof = work / "profile.sb"
-        prof.write_text(profile(write, read, hidden), encoding="utf-8")
+        prof.write_text(profile(write, read, hidden, network), encoding="utf-8")
         try:
             probe = subprocess.run([SANDBOX_EXEC, "-f", str(prof), "/usr/bin/true"],
                                    capture_output=True, timeout=30, check=False)  # fmt: skip

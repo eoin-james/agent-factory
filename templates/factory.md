@@ -7,6 +7,12 @@ approvals:
   merge: amber
 keeps_working:
   - git status --short
+# prepare: one frozen lock-file install that site-run runs OUTSIDE the wall (network on) in each new item clone of
+# main, before any session, so the repo's checks work inside the wall (no network there). Only `uv sync` with
+# --frozen or --locked; third-party wheels only; the repo's own packages are built with a
+# backend uv.lock pins by hash (e.g. a `build` dependency group). Approving this file shows it. Then a change to pyproject.toml,
+# uv.lock and the like is a red merge. Uncomment to use (and put .venv/ in .gitignore):
+# prepare: uv sync --dev --frozen
 # Settings (anything left out comes from the plugin's config/defaults.yaml and core/ontology.yaml).
 # finish: local-merge, export (an area with a source) or push-pr (after your approval: scan, push the item's branch to
 # this repo's origin, open a pull request; you merge it). push-pr also reads branch: (default "factory/{id}-{slug}";

@@ -15,7 +15,8 @@ session. git and gh run with the owner's own env (their credentials), minus GIT_
 - Later runs read the PR with `gh pr view <url> --json state,headRefOid,isCrossRepository`: MERGED, CLOSED or OPEN,
   and its head must still be the pushed commit (else held stuck).
 - The push is always red (site-approve), whatever the levels; a change to a forced-red path (lib/redpaths.py,
-  `.github/**`) also needs the approval file's `red approved: <sha>` line (`site-approve --red`), checked here again.
+  `.github/**`, and the prepare set when the site file has `prepare:`) also needs the approval file's
+  `red approved: <sha>` line (`site-approve --red`), checked here again.
 `gh` is the first `gh` on PATH (tests put a stub there; there is no test switch in this file).
 """
 
@@ -344,6 +345,12 @@ def settled(site_dir, journal, state_of):
 WAIVER = "scan-waived"
 
 
+def forced_paths(run, git, base, tip):
+    """lib/redpaths.py again at push time: `.github/**`, and the prepare set when the site file has `prepare:` (run.prepare)."""
+    changed = git("diff", "--name-only", "-z", "--no-renames", base, tip).decode("utf-8", "replace").split("\0")
+    return redpaths.forced([x for x in changed if x], "push-pr", getattr(run, "prepare", ()), git, base, tip)
+
+
 def digest(found):
     """The hash of the FULL finding list (the journal keeps at most scan.CAP of them; the waiver names this hash)."""
     return hashlib.sha256("\n".join(found).encode()).hexdigest()
@@ -409,8 +416,7 @@ def finish(run, site, repo, item_id, marker, deny, *, template, git, row, used, 
                             f"local merge would go public with this branch): push or remove them, then {again}")  # fmt: skip
         first = git("log", "--reverse", "--format=%s", f"{base}..{tip}").decode("utf-8", "replace").split("\n", 1)[0]
         t, body = pr_title(title, num, first), pr_body(item_id, tip, num)
-        changed = git("diff", "--name-only", "-z", "--no-renames", base, tip).decode("utf-8", "replace").split("\0")
-        forced = redpaths.forced([x for x in changed if x], "push-pr")
+        forced = forced_paths(run, git, base, tip)
         found = scan.findings(git, tip, have, deny, extra=(("PR title", t), ("PR body", body)))
     except (PushError, scan.ScanError) as e:
         return _hold(run, t0, s, row, "stuck", f"push-pr: {e}; nothing pushed (the approval still holds: {again})")

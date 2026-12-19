@@ -15,9 +15,9 @@ item (its journal says a stage started and never ended, e.g. after a kill, and i
 <site>/items/<id>/item.md (a file from elsewhere is copied). Everything about the item lives there: journal.json (written before each
 stage), runs/, approved (docs/item-home.md). Steps, each sending an event (docs/events.md, "Order of a run"):
 
-  item-check -> clone the trusted repo into <site>/work/<id>/ (inside sandbox-exec), branch
-  item-<id> -> builder there -> bundle of its commits (made inside sandbox-exec) fetched into the
-  trusted repo as refs/factory/<id> -> checker on `git diff main..refs/factory/<id>`
+  item-check -> clone the trusted repo into <site>/work/<id>/ (inside sandbox-exec) -> the site file's `prepare:`,
+  if any, on that fresh clone of main (lib/prepare.py) -> branch item-<id> -> builder there -> bundle of its
+  commits (made inside sandbox-exec) fetched into the trusted repo as refs/factory/<id> -> checker on `git diff main..refs/factory/<id>`
   -> SEND BACK: event sent-back, builder again with the reasons, at most `send_backs` times
      (factory-config), then event held
   -> PASS: finish step export (see below) or local-merge (a no-ff merge of refs/factory/<id> made in the BARE trusted repo with merge-tree,
@@ -126,7 +126,7 @@ notify, area = _load("notify", "lib/notify.py"), _load("area", "lib/area.py")
 denypaths, plugincopy = _load("denypaths", "lib/denypaths.py"), _load("plugincopy", "lib/plugincopy.py")
 proposals, roles = _load("proposals", "lib/proposals.py"), _load("roles", "lib/roles.py")
 keeps, stages = _load("keeps", "lib/keeps.py"), _load("stages", "lib/stages.py")
-pushpr, scan = _load("pushpr", "lib/pushpr.py"), _load("scan", "lib/scan.py")
+pushpr, scan, prepare, redpaths = (_load(n, f"lib/{n}.py") for n in ("pushpr", "scan", "prepare", "redpaths"))
 stamp = records.stamp
 SITE_TEXT = ""  # factory.md from the trusted main, read once by main() (its hash checked)
 JOURNAL = None  # the running item's journal: a session started with group_run(track=True) is recorded in it
@@ -403,6 +403,7 @@ class Run:
         self.swept = SWEPT  # processes a sandboxed command left running that were killed (lib/sandbox.py sweep)
         self.binary, self.plugin = "(not resolved)", "(not resolved)"  # set before any stage (main)
         self.told_state, self.until = "", ""  # the alert to send once the record is written (state), a usage limit's reset
+        self.prepare, self.prepare_log, self.red_why = (), "", ""  # the approved site file's prepare argv, its log, why red
 
     def limit(self, stage):
         """The stage's time limit (settings stage_minutes, else the core's): past it, TimeLimit (held stuck)."""
@@ -591,6 +592,7 @@ def main(argv):
     JOURNAL, run.flock = j, flock  # the item's lock: held until the record is written (the OS frees it if we die)
     run.pol, run.resumed, run.finish, run.source = recipe and policy(recipe), approving, finish, run_source
     run.renamed = asked if items.plain(asked) != item_id else ""
+    run.prepare = recipe.prepare if recipe else ()  # only from the approved, hash-checked site file (SITE_TEXT)
     run.roles = roles.of(partial(config, site)) if recipe else {}  # who does each job: agent or person (lib/roles.py)
     run.person_back = (j.get("state"), j.get("held_reason")) == ("held", "needs-person")
     run.person_dir = roles.person_dir(site_dir, item_id) if run.roles.get("builder") == "person" else None  # outside every session
@@ -763,6 +765,7 @@ def fresh_clone(run, repo, branch, item_id, tip, work=None):
     items.remove_tree(work)  # a leftover from a killed run: throwaway by design
     work.mkdir(parents=True)  # the sandbox may write only inside it (not create it)
     sgit(run, work, "clone", "-q", "--no-local", "--no-hardlinks", "--template=", "-b", "main", str(repo), ".", write=[work], read=[repo])
+    run.prepare and work == run.work and prepare.step(sys.modules[__name__], run, repo, work)  # still main; lib/prepare.py
     if tip:
         sgit(run, work, "fetch", "-q", "--no-tags", str(repo), f"refs/factory/{item_id}", write=[work], read=[repo])
     sgit(run, work, "checkout", "-q", "-b", branch, tip or run.base, write=[work])
@@ -948,17 +951,18 @@ def do_finish(run, site, repo, branch, item_id, marker, recipe):
             return export_item(run, site, repo, branch, item_id, marker)
         if run.finish == "push-pr":
             return push_pr(run, site, repo, item_id, marker, recipe)
-        level = roles.level(run.roles, ontology.effective_level(run.pol[0], run.pol[1], "merge"))
+        level, run.red_why = redpaths.level(roles.level(run.roles, ontology.effective_level(run.pol[0], run.pol[1], "merge")),
+                                            run.finish, run.prepare, lambda *a: git(repo, *a).stdout, f"refs/factory/{item_id}")  # fmt: skip
         t0, s = time.monotonic(), datetime.now(UTC)
         if git(repo, "merge-base", "--is-ancestor", run.passed_sha, "refs/heads/main", check=False).returncode == 0:
             finish_row(run, "finish (local-merge)", t0, s, "already merged")  # a rerun after a kill: nothing to do twice
         elif level == "red" and not marker:
             clear = f"site-approve {site} {item_id}"
-            run.waiting = f"merge (red): run `{clear}`, then `site-run {site} {item_id}`"
+            run.waiting = f"merge (red{run.red_why}): run `{clear}`, then `site-run {site} {item_id}`"
             print(f"Clear it with:  {clear}\nthen run:  site-run {site} {item_id}")
             return run.hold(
                 "needs-approval",
-                f"merge is red; waiting for `{clear}`",
+                f"merge is red{run.red_why}; waiting for `{clear}`",
                 f"needs approval: merge {branch} into main (red). Clear it with: {clear}",
             )
         else:

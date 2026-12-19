@@ -15,6 +15,10 @@ models:
   # item_check: reads an item before work starts and says if it is clear enough to build.
   item_check: sonnet
 
+# The prepare step's time limit, in seconds (factory.md's `prepare:`, run outside the wall; over it: held stuck).
+# Allowed: 1 to 3600.
+prepare_seconds: 600
+
 # What "done" does with finished work. Name of a folder under finish/: local-merge, export (an area with a source) or
 # push-pr (push the item's branch to the area repo's origin and open a pull request, after the owner's approval).
 finish: local-merge

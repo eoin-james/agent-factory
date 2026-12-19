@@ -120,6 +120,15 @@ def usable(data, site_dir):
     return out
 
 
+def prepare_line(data):
+    """The line every approval prompt shows (site-new, site-approve --site-file): the prepare command this file would
+    have site-run run OUTSIDE the wall (lib/prepare.py), or that there is none. Call it on usable() bytes only."""
+    argv = recipe.load(text(data)).prepare
+    if not argv:
+        return "prepare: none (nothing runs outside the wall)"
+    return f"prepare (runs OUTSIDE the wall, network on, in each new item's clone of main): {' '.join(argv)}"
+
+
 def _esc(c):
     return "\\t" if c == "\t" else f"\\x{ord(c):02x}" if ord(c) < 0x100 else f"\\u{{{ord(c):04x}}}"
 

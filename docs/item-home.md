@@ -11,7 +11,8 @@ Now a taken item has one home folder, and the factory writes where it is before 
   items/<id>/             everything about one item
     item.md               the item text (moved from inbox/, or copied if named from elsewhere)
     journal.json          the factory's state of the item (below); agent text never goes here
-    runs/                 run records <id>-<time>.md + .json, item-check records, work-clone archives
+    runs/                 run records <id>-<time>.md + .json, item-check records, work-clone archives,
+                          prepare logs <id>-prepare-<time>.log (the site file's prepare:, lib/prepare.py)
     approved              approval marker written by site-approve (renamed approved-used-<time> after finish)
     stage-approved        a person stage's approval, by site-approve --stage (kept as stage-approved-used-<time> or -stale-<time>)
     send-back.txt         the last send-back, given to the next builder (data: no decision reads it)
@@ -26,6 +27,8 @@ Now a taken item has one home folder, and the factory writes where it is before 
   locks/<id>.lock         lib/lock.py: one run or drop of an item at a time (the OS frees it on a kill)
   locks/<id>.mark         an empty file each run holds open; every child it starts inherits it (the sweep below)
   work/<id>/              the throwaway clone of a running item (removed at the end; a leftover is redone)
+  cache/uv/               the area's own uv cache, written only by the prepare step (outside every session's reach);
+                          work/ must hold only item clones while prepare is set (anything else holds the item stuck)
   person/<id>/            roles.builder: person: the person's own clone (branch item-<id>), made with sandboxed git;
                           outside every session's reach (work/ is not: sessions write there). Kept while the item
                           waits; an unusable one (a link, no .git) is archived into runs/ and renamed

@@ -14,7 +14,7 @@ The SITE FILE is <area>/factory.md (recipe + settings, docs/site-recipe.md), rea
 repo's main, never from the working tree (lib/sitefile.py). A new area with no factory.md gets the template in its
 folder (a plain folder: in the first commit; a git area: commit it, then run site-new again: until a site file is
 approved, site-new fast-forwards the trusted main from the area's main, or the source's). site-new then shows the
-file and its sha256; nothing runs until the owner types it:  site-new <area> --approve-site-file <sha256>  (a wrong
+file, its `prepare:` command (what would run outside the wall, or none) and its sha256; nothing runs until the owner types it:  site-new <area> --approve-site-file <sha256>  (a wrong
 hash is refused, nothing written; so is a file the factory cannot use: empty, not UTF-8, or one that
 recipe-check --stdin <area> refuses, with its lines). The file is shown with every non-printable character escaped. The approval
 is .factory/site-file.approved. A later change: site-approve <area> --site-file (the diff and the hash), then
@@ -460,6 +460,7 @@ def site_file(now, site, src, typed, made):
         return 1 if typed else 0
     if typed is None:
         print(f"site file ({sitefile.NAME} on the trusted main), not approved yet:\n{sitefile.shown(data.decode('utf-8'))}")
+        print(sitefile.prepare_line(data))  # what would run outside the wall: always shown (decision 2026-12-18)
         print(f"sha256: {sha}\nRead it, then type its hash to approve it:  site-new {q} --approve-site-file <sha256>")
         return 0
     if typed != sha:

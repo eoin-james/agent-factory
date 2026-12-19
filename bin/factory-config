@@ -82,6 +82,7 @@ def check(cfg, floors=None):
             raise ConfigError(f"{key} is {v!r}: must be a whole number from {lo} to {hi}")
 
     whole("send_backs", fl["send_backs_min"], fl["send_backs_max"])
+    whole("prepare_seconds", 1, 3600)  # the prepare step's time limit (lib/prepare.py)
     if not NAME.fullmatch(cfg.get("finish", "")):
         raise ConfigError(f"finish is {cfg.get('finish')!r}: must be a plain name")
     for role in ROLES:
@@ -103,7 +104,7 @@ def check(cfg, floors=None):
     if cfg.get("finish") == "export" and not cfg.get("source"):
         raise ConfigError("`finish: export` needs a source (site-new <area> --source <path>)")
     known = (
-        {"send_backs", "finish", "source", "wait_hours", "branch", *roles.VALUES}
+        {"send_backs", "finish", "source", "wait_hours", "branch", "prepare_seconds", *roles.VALUES}
         | {f"models.{r}" for r in ROLES}
         | {f"stage_minutes.{s}" for s in STAGE_MINUTES}
     )
