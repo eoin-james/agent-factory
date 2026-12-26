@@ -353,6 +353,8 @@ def test_a_good_copy_is_accepted_and_the_next_login_starts_it():
         new = m.program("new")
         r = m.factory(new, "update", ORG)
         assert r.returncode == 0 and "was accepted" in r.stdout, r.stdout + r.stderr
+        begun, *_, accepted = re.findall(r"^(\S+Z): ", r.stdout, re.MULTILINE)
+        assert begun < accepted, "each line has the time of its own state"
         m.took(new)
         m.login()
         m.took(new)
