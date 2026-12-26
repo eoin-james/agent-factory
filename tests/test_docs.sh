@@ -89,3 +89,23 @@ ok("every command in bin/ is named on a page", [b for b in sorted(bins) if not a
 ok("agents/, core/ and skills/ say what they are", [d for d in ("agents", "core", "skills") if not (root / d / "README.md").is_file()])
 sys.exit(fail)
 PY
+rc=$?
+
+# The line of README.md that makes `factory` a command, run as written: it starts the newest version, after an update too.
+TMP_HOME="$(mktemp -d)" || exit 1
+trap 'rm -rf "$TMP_HOME"' EXIT
+line="$(sed -n "s/^ *\(printf '.nfactory() .*\)/\1/p" README.md)"
+says() {  # the version that a new shell gets, once a plugin of this version is there too
+  local bin="$TMP_HOME/.claude/plugins/cache/agent-factory-dev/agent-factory/$1/bin"
+  mkdir -p "$bin" && printf '#!/bin/sh\necho "%s $*"\n' "$1" > "$bin/factory" && chmod +x "$bin/factory"
+  HOME="$TMP_HOME" bash -c 'source ~/.zshrc; [ "$KEPT" = 1 ] && factory "a  b"'
+}
+printf 'export KEPT=1' > "$TMP_HOME/.zshrc"  # no newline at its end, as an editor may leave it
+HOME="$TMP_HOME" bash -c "$line"
+if [ "$(says 0.9.0)" = "0.9.0 a  b" ] && [ "$(says 0.10.0)" = "0.10.0 a  b" ]; then
+  echo "ok   the line of README.md starts the newest installed version"
+else
+  echo "FAIL the line of README.md starts the newest installed version"
+  rc=1
+fi
+exit "$rc"
